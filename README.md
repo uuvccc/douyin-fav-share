@@ -1,68 +1,68 @@
-# Douyin Fav Share · 抖音收藏分享
+# Douyin Fav Share
 
-一个仅在 **Android 平台**使用的个人工具应用，三步完成抖音收藏的自动获取与随机分享：
+A personal tool app for **Android only** that automates fetching your Douyin (TikTok China) favorites and randomly sharing one of them, in three steps:
 
-1. **自动获取抖音 Cookie**：内嵌 WebView 登录抖音（可用已登录的抖音 App 扫码），检测到 `sessionid` 后自动提取登录态 Cookie 并本地保存，也支持从 PC 端工具导入。
-2. **抓取所有收藏视频**（收藏，不是点赞/喜欢）：WebView 打开「我的收藏」页，注入 JS 捕获 `listcollection` 接口响应并自动滚动翻页，直到 `has_more = 0`。也支持**免登录**抓取他人**公开收藏**：只需粘贴对方主页链接 / 用户 ID / 抖音号。
-3. **随机分享**：从收藏列表中随机选一条，复制 `https://www.douyin.com/video/{id}` 到剪贴板。
+1. **Automatically obtain the Douyin Cookie**: log in to Douyin inside an embedded WebView (you can scan the QR code with an already-logged-in Douyin app). Once `sessionid` is detected, the login cookie is extracted automatically and saved locally; importing from a PC-side tool is also supported.
+2. **Fetch all favorite videos** (favorites, not likes): the WebView opens the "My Favorites" page, injects JS to capture the `listcollection` API response, and auto-scrolls through pages until `has_more = 0`. It also supports **login-free** fetching of someone else's **public favorites**: just paste their profile link / user ID / Douyin ID.
+3. **Random share**: randomly pick one item from the favorites list and copy `https://www.douyin.com/video/{id}` to the clipboard.
 
-## 为什么用 WebView 方案
+## Why a WebView approach?
 
-抖音网页版收藏接口 `https://www.douyin.com/aweme/v1/web/aweme/listcollection/` 必须携带 **`a_bogus` 签名**，该签名由页面内打包 JS 运行时生成、未公开算法。因此：
+The Douyin web favorites endpoint `https://www.douyin.com/aweme/v1/web/aweme/listcollection/` requires an **`a_bogus` signature**, which is generated at runtime by the page's bundled JS and whose algorithm is not public. Therefore:
 
-- ❌ 纯 HTTP 请求（OkHttp 直接调用）必然被风控拒绝
-- ✅ 必须让抖音页面自己发出请求，App 只负责监听响应 + 滚动翻页
+- ❌ A pure HTTP request (calling it directly with OkHttp) will always be rejected by risk control
+- ✅ The Douyin page itself must send the request; the app only listens for the response and scrolls through pages
 
-登录同理：Android 沙箱隔离导致外部应用无法读取抖音 App 的登录态，也没有个人开发者授权接口，最稳方案是 WebView 内扫码登录后从 `CookieManager` 读取登录态。
+The same logic applies to login: Android sandbox isolation prevents external apps from reading the Douyin app's login state, and there is no personal-developer authorization API. The most reliable approach is to scan the QR code to log in inside a WebView and then read the login state from `CookieManager`.
 
-## 项目结构
+## Project structure
 
 ```
-app/                          # Android 应用（Kotlin + ViewBinding + Material 3）
-├── MainActivity.kt           # 主界面：登录 / 抓取 / 随机分享
-├── LoginActivity.kt          # WebView 登录，自动提取 Cookie
-├── FetchActivity.kt          # WebView 抓取收藏（JS hook + 自动滚动翻页）
-└── data/                     # 数据模型与本地存储
+app/                          # Android app (Kotlin + ViewBinding + Material 3)
+├── MainActivity.kt           # Main screen: login / fetch / random share
+├── LoginActivity.kt          # WebView login, auto-extracts Cookie
+├── FetchActivity.kt          # WebView favorites fetch (JS hook + auto-scroll pagination)
+└── data/                     # Data models and local storage
 
-douyin-tools/                 # PC 端 Python 工具
-├── douyin_cookie_qr.py       # 一键自动登录 → 捕获 Cookie → 生成二维码（App 扫码即导入）
-├── get_cookie_edge.py        # 从 Edge 提取 Cookie（参考实现）
-├── get_cookie_playwright.py  # Playwright 扫码登录提取 Cookie（参考实现）
-├── fetch_collections.py      # 抓取收藏（参考实现，核心思路与 App 一致）
-└── test_douyin_cookie_qr.py  # douyin_cookie_qr.py 的单元测试（unittest）
+douyin-tools/                 # PC-side Python tools
+├── douyin_cookie_qr.py       # One-click auto-login → capture Cookie → generate QR code (scan in app to import)
+├── get_cookie_edge.py        # Extract Cookie from Edge (reference implementation)
+├── get_cookie_playwright.py  # Playwright QR-login Cookie extraction (reference implementation)
+├── fetch_collections.py      # Fetch favorites (reference implementation; core idea is the same as the app)
+└── test_douyin_cookie_qr.py  # Unit tests for douyin_cookie_qr.py (unittest)
 ```
 
-详细设计决策见 [`AGENTS.md`](AGENTS.md) / [`CLAUDE.md`](CLAUDE.md)。
+See [`AGENTS.md`](AGENTS.md) / [`CLAUDE.md`](CLAUDE.md) for detailed design decisions.
 
-## 构建
+## Build
 
 ```bash
 ./gradlew.bat assembleDebug
 ```
 
-产物：`app/build/outputs/apk/debug/app-debug.apk`
+Output: `app/build/outputs/apk/debug/app-debug.apk`
 
-## 使用
+## Usage
 
-0. **（可选）PC 端一步生成 Cookie 二维码**：只需运行**一条命令**，脚本自动完成「打开抖音 → 手机扫码登录 → 捕获 Cookie → 生成二维码」全流程，无需任何第二步操作：
+0. **(Optional) Generate a Cookie QR code on PC in one step**: run **a single command**; the script automatically handles the full flow — "open Douyin → scan QR code with your phone to log in → capture Cookie → generate QR code" — with no extra steps:
 
    ```bash
    douyin-tools\.venv\Scripts\python douyin-tools\douyin_cookie_qr.py
    ```
 
-   运行后脚本自动衔接两次扫码，你只需跟着提示分别扫两次：
-   1. 浏览器窗口里的**抖音登录二维码** → 用已登录的抖音 App 扫码完成登录；
-   2. 脚本捕获 Cookie 后自动生成**导入二维码**（`~/.douyin_cookie_qr.png`）→ 在 App 内点「📷 扫码获取 Cookie」扫它，登录态即自动导入，全程无需手动复制。
-1. 安装 APK，点「登录抖音」，用已登录的抖音 App 扫页面二维码完成登录（或按第 0 步扫码导入 PC 端 Cookie）
-2. 点「开始抓取收藏」（抓取时保持页面可见）：
-   - **抓取我的收藏**：需登录，可抓取自己的全部收藏
-   - **抓取他人公开收藏**：免登录，粘贴对方主页链接 / 用户 ID / 抖音号即可；仅当对方开启了「公开收藏」时才能抓到
-3. 随时点「🎲 随机选一条并复制链接」，分享到任意聊天
+   After running, the script chains two QR scans automatically; just follow the prompts and scan twice:
+   1. The **Douyin login QR code** in the browser window → scan it with the logged-in Douyin app to complete login;
+   2. After the script captures the Cookie, it automatically generates an **import QR code** (`~/.douyin_cookie_qr.png`) → tap "📷 Scan to get Cookie" in the app and scan it; the login state is imported automatically, no manual copying needed at any point.
+1. Install the APK, tap "Log in to Douyin", and scan the page QR code with the logged-in Douyin app to finish login (or import the PC-side Cookie by scanning as described in step 0).
+2. Tap "Start fetching favorites" (keep the page visible while fetching):
+   - **Fetch my favorites**: requires login; can fetch all of your own favorites.
+   - **Fetch others' public favorites**: no login required; paste the other person's profile link / user ID / Douyin ID. Works only if they have enabled "public favorites".
+3. Tap "🎲 Randomly pick one and copy link" at any time, and share it to any chat.
 
-## 安全说明
+## Security notes
 
-Cookie 属敏感登录态，仅保存在本机应用私有存储（`SharedPreferences`），禁止上传与日志输出；已设置 `allowBackup=false` 防止备份泄露。请勿分享或导出本应用数据。
+The Cookie is sensitive login state. It is stored only in the app's private local storage (`SharedPreferences`); uploading and logging it are prohibited. `allowBackup=false` is set to prevent leakage via backup. Do not share or export this app's data.
 
-## 免责声明
+## Disclaimer
 
-本项目仅供个人学习与工具使用。抖音页面结构、接口签名可能随时变化，工具失效属正常现象，请勿用于商业用途或违反抖音服务条款的行为。
+This project is for personal learning and tool use only. Douyin's page structure and API signature may change at any time; the tool may stop working, which is normal. Do not use it for commercial purposes or in any way that violates Douyin's Terms of Service.
